@@ -16,6 +16,13 @@ terraform {
       source = "hashicorp/local"
     }
   }
+    backend "s3" {
+    bucket       = "viki-backend-bucket"
+    key          = "vpc-project/terraform.tfstate"
+    region       = "ca-west-1"
+    encrypt      = true
+    use_lockfile = true
+  }
 }
 
 provider "aws" {
