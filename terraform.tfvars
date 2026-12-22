@@ -1,0 +1,16 @@
+aws_region              = "ca-west-1"
+project_name            = "viki"
+vpc_cidr                = "10.0.0.0/16"
+public_subnet_cidr      = "10.0.1.0/24"
+private_subnet_cidr     = "10.0.2.0/24"
+internet_cidr           = "0.0.0.0/0"
+instance_type           = "t3.micro"
+ami_owner               = "099720109477"
+ami_name_filter         = "ubuntu/images/hvm-ssd-gp3/ubuntu-noble-24.04-amd64-server-*"
+ami_architecture        = "x86_64"
+ami_virtualization_type = "hvm"
+key_algorithm           = "RSA"
+rsa_bits                = 4096
+pem_file_permission     = "0600"
+ssh_port                = 22
+ssh_allowed_cidr        = "40.176.201.82/32"
