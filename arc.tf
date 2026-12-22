@@ -19,7 +19,7 @@ terraform {
 }
 
 provider "aws" {
-  region = "ca-west-1"
+  region = var.aws_region
 }
 
 
@@ -28,12 +28,12 @@ provider "aws" {
 # ==================================================
 
 resource "aws_vpc" "new_vpc" {
-  cidr_block           = "10.0.0.0/16"
+  cidr_block           = var.vpc_cidr
   instance_tenancy     = "default"
   enable_dns_hostnames = true
 
   tags = {
-    Name = "viki_vpc"
+    Name = "${var.project_name}_vpc"
   }
 }
 
@@ -46,7 +46,7 @@ resource "aws_internet_gateway" "viki_igw" {
   vpc_id = aws_vpc.new_vpc.id
 
   tags = {
-    Name = "viki1-igw"
+    Name = "${var.project_name}-igw"
   }
 }
 
@@ -57,11 +57,11 @@ resource "aws_internet_gateway" "viki_igw" {
 
 resource "aws_subnet" "viki_public_subnet" {
   vpc_id                  = aws_vpc.new_vpc.id
-  cidr_block              = "10.0.1.0/24"
+  cidr_block              = var.public_subnet_cidr
   map_public_ip_on_launch = true
 
   tags = {
-    Name = "viki-public-subnet"
+    Name = "${var.project_name}-public-subnet"
   }
 }
 
@@ -72,11 +72,11 @@ resource "aws_subnet" "viki_public_subnet" {
 
 resource "aws_subnet" "viki_private_subnet" {
   vpc_id                  = aws_vpc.new_vpc.id
-  cidr_block              = "10.0.2.0/24"
+  cidr_block              = var.private_subnet_cidr
   map_public_ip_on_launch = false
 
   tags = {
-    Name = "viki-private-subnet"
+    Name = "${var.project_name}-private-subnet"
   }
 }
 
@@ -89,12 +89,12 @@ resource "aws_route_table" "viki_public_rt" {
   vpc_id = aws_vpc.new_vpc.id
 
   route {
-    cidr_block = "0.0.0.0/0"
+    cidr_block = var.internet_cidr
     gateway_id = aws_internet_gateway.viki_igw.id
   }
 
   tags = {
-    Name = "viki-public-routetable"
+    Name = "${var.project_name}-public-routetable"
   }
 }
 
@@ -117,7 +117,7 @@ resource "aws_eip" "viki_nat_eip" {
   domain = "vpc"
 
   tags = {
-    Name = "viki-nat-eip"
+    Name = "${var.project_name}-nat-eip"
   }
 }
 
@@ -133,7 +133,7 @@ resource "aws_nat_gateway" "viki_nat" {
   depends_on = [aws_internet_gateway.viki_igw]
 
   tags = {
-    Name = "viki-nat-gateway"
+    Name = "${var.project_name}-nat-gateway"
   }
 }
 
@@ -146,7 +146,7 @@ resource "aws_route_table" "viki_private_rt" {
   vpc_id = aws_vpc.new_vpc.id
 
   tags = {
-    Name = "viki-private-rt"
+    Name = "${var.project_name}-private-rt"
   }
 }
 
@@ -157,7 +157,7 @@ resource "aws_route_table" "viki_private_rt" {
 
 resource "aws_route" "viki_private_nat_route" {
   route_table_id         = aws_route_table.viki_private_rt.id
-  destination_cidr_block = "0.0.0.0/0"
+  destination_cidr_block = var.internet_cidr
   nat_gateway_id         = aws_nat_gateway.viki_nat.id
 }
 
@@ -178,21 +178,21 @@ resource "aws_route_table_association" "viki_private_association" {
 
 data "aws_ami" "ubuntu" {
   most_recent = true
-  owners      = ["099720109477"]
+  owners      = [var.ami_owner]
 
   filter {
     name   = "name"
-    values = ["ubuntu/images/hvm-ssd-gp3/ubuntu-noble-24.04-amd64-server-*"]
+    values = [var.ami_name_filter]
   }
 
   filter {
     name   = "architecture"
-    values = ["x86_64"]
+    values = [var.ami_architecture]
   }
 
   filter {
     name   = "virtualization-type"
-    values = ["hvm"]
+    values = [var.ami_virtualization_type]
   }
 }
 
@@ -202,19 +202,19 @@ data "aws_ami" "ubuntu" {
 # ==================================================
 
 resource "tls_private_key" "public_key" {
-  algorithm = "RSA"
-  rsa_bits  = 4096
+  algorithm = var.key_algorithm
+  rsa_bits  = var.rsa_bits
 }
 
 resource "aws_key_pair" "viki_public_key" {
-  key_name   = "viki-public-key"
+  key_name   = "${var.project_name}-public-key"
   public_key = tls_private_key.public_key.public_key_openssh
 }
 
 resource "local_sensitive_file" "public_pem" {
   content         = tls_private_key.public_key.private_key_pem
-  filename        = "${path.module}/viki-public-key.pem"
-  file_permission = "0600"
+  filename        = "${path.module}/${var.project_name}-public-key.pem"
+  file_permission = var.pem_file_permission
 }
 
 
@@ -223,19 +223,19 @@ resource "local_sensitive_file" "public_pem" {
 # ==================================================
 
 resource "tls_private_key" "private_key" {
-  algorithm = "RSA"
-  rsa_bits  = 4096
+  algorithm = var.key_algorithm
+  rsa_bits  = var.rsa_bits
 }
 
 resource "aws_key_pair" "viki_private_key" {
-  key_name   = "viki-private-key"
+  key_name   = "${var.project_name}-private-key"
   public_key = tls_private_key.private_key.public_key_openssh
 }
 
 resource "local_sensitive_file" "private_pem" {
   content         = tls_private_key.private_key.private_key_pem
-  filename        = "${path.module}/viki-private-key.pem"
-  file_permission = "0600"
+  filename        = "${path.module}/${var.project_name}-private-key.pem"
+  file_permission = var.pem_file_permission
 }
 
 
@@ -244,14 +244,14 @@ resource "local_sensitive_file" "private_pem" {
 # ==================================================
 
 resource "aws_security_group" "viki_public_sg" {
-  name        = "viki-public-sg"
+  name        = "${var.project_name}-public-sg"
   description = "Security group for public EC2"
   vpc_id      = aws_vpc.new_vpc.id
 
   ingress {
     description = "SSH access"
-    from_port   = 22
-    to_port     = 22
+    from_port   = var.ssh_port
+    to_port     = var.ssh_port
     protocol    = "tcp"
     cidr_blocks = [var.ssh_allowed_cidr]
   }
@@ -260,11 +260,11 @@ resource "aws_security_group" "viki_public_sg" {
     from_port   = 0
     to_port     = 0
     protocol    = "-1"
-    cidr_blocks = ["0.0.0.0/0"]
+    cidr_blocks = [var.internet_cidr]
   }
 
   tags = {
-    Name = "viki-public-sg"
+    Name = "${var.project_name}-public-sg"
   }
 }
 
@@ -274,14 +274,14 @@ resource "aws_security_group" "viki_public_sg" {
 # ==================================================
 
 resource "aws_security_group" "viki_private_sg" {
-  name        = "viki-private-sg"
+  name        = "${var.project_name}-private-sg"
   description = "SSH access from public EC2"
   vpc_id      = aws_vpc.new_vpc.id
 
   ingress {
     description     = "SSH from public EC2"
-    from_port       = 22
-    to_port         = 22
+    from_port       = var.ssh_port
+    to_port         = var.ssh_port
     protocol        = "tcp"
     security_groups = [aws_security_group.viki_public_sg.id]
   }
@@ -290,11 +290,11 @@ resource "aws_security_group" "viki_private_sg" {
     from_port   = 0
     to_port     = 0
     protocol    = "-1"
-    cidr_blocks = ["0.0.0.0/0"]
+    cidr_blocks = [var.internet_cidr]
   }
 
   tags = {
-    Name = "viki-private-sg"
+    Name = "${var.project_name}-private-sg"
   }
 }
 
@@ -305,7 +305,7 @@ resource "aws_security_group" "viki_private_sg" {
 
 resource "aws_instance" "viki_public_ec2" {
   ami                         = data.aws_ami.ubuntu.id
-  instance_type               = "t3.micro"
+  instance_type               = var.instance_type
   subnet_id                   = aws_subnet.viki_public_subnet.id
   vpc_security_group_ids      = [aws_security_group.viki_public_sg.id]
   associate_public_ip_address = true
@@ -313,7 +313,7 @@ resource "aws_instance" "viki_public_ec2" {
   key_name = aws_key_pair.viki_public_key.key_name
 
   tags = {
-    Name = "viki-public-ec2"
+    Name = "${var.project_name}-public-ec2"
   }
 }
 
@@ -324,7 +324,7 @@ resource "aws_instance" "viki_public_ec2" {
 
 resource "aws_instance" "viki_private_ec2" {
   ami                         = data.aws_ami.ubuntu.id
-  instance_type               = "t3.micro"
+  instance_type               = var.instance_type
   subnet_id                   = aws_subnet.viki_private_subnet.id
   vpc_security_group_ids      = [aws_security_group.viki_private_sg.id]
   associate_public_ip_address = false
@@ -332,22 +332,7 @@ resource "aws_instance" "viki_private_ec2" {
   key_name = aws_key_pair.viki_private_key.key_name
 
   tags = {
-    Name = "viki-private-ec2"
-  }
-}
-
-
-# ==================================================
-# SSH ACCESS VARIABLE
-# ==================================================
-
-variable "ssh_allowed_cidr" {
-  description = "Your public IPv4 address followed by /32"
-  type        = string
-
-  validation {
-    condition     = can(cidrhost(var.ssh_allowed_cidr, 0))
-    error_message = "Enter a valid CIDR such as 203.0.113.10/32."
+    Name = "${var.project_name}-private-ec2"
   }
 }
 
